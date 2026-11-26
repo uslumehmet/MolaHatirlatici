@@ -2,26 +2,24 @@ using MolaHatirlatici.Core;
 
 namespace MolaHatirlatici;
 
-/// <summary>Hatırlatma listesi, görünüm, ses ve başlangıç ayarları.</summary>
+/// <summary>Hatırlatma listesi, görünüm, ses, dil ve başlangıç ayarları.</summary>
 internal sealed class SettingsForm : Form
 {
-    private static readonly string[] SoundNames = ["Windows bildirim sesi", "Özel ses dosyası", "Sessiz"];
-
     private readonly AppSettings _original;
     private readonly SoundService _sound;
     private readonly Icon _icon;
     private readonly TableLayoutPanel _root;
     private readonly FlowLayoutPanel _list;
-    private readonly RadioButton _cornerRadio;
-    private readonly RadioButton _centerRadio;
+    private readonly CheckBox _cornerCheck;
+    private readonly CheckBox _centerCheck;
     private readonly NumericUpDown _snoozeBox;
     private readonly ComboBox _soundBox;
     private readonly TextBox _soundPathBox;
-    private readonly Button _browseButton;
+    private readonly ComboBox _languageBox;
     private readonly CheckBox _resetCheck;
     private readonly CheckBox _startupCheck;
     private readonly Font _headerFont;
-    private ReminderPopup? _preview;
+    private readonly List<ReminderPopup> _previews = [];
     private int _lastSoundIndex;
 
     public event EventHandler<AppSettings>? Saved;
@@ -33,7 +31,7 @@ internal sealed class SettingsForm : Form
         _icon = icon;
 
         AutoScaleMode = AutoScaleMode.None;
-        Text = TrayApplicationContext.AppName + " - Ayarlar";
+        Text = TrayApplicationContext.AppTitle + " - " + Lang.T("Ayarlar", "Settings");
         Icon = icon;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
@@ -58,13 +56,13 @@ internal sealed class SettingsForm : Form
             AddRow(reminder);
         }
 
-        var addButton = new Button { Text = "+ Hatırlatma ekle", AutoSize = true, Margin = Padding.Empty };
+        var addButton = new Button { Text = Lang.T("+ Hatırlatma ekle", "+ Add reminder"), AutoSize = true, Margin = Padding.Empty };
         addButton.Click += (_, _) => AddNewRow();
 
-        // --- Bildirim ---
-        _cornerRadio = new RadioButton { Text = "Sağ altta bildirim olarak", AutoSize = true, Checked = settings.Display == DisplayMode.Corner };
-        _centerRadio = new RadioButton { Text = "Ekranın ortasında pencere olarak", AutoSize = true, Checked = settings.Display == DisplayMode.Center };
-        var previewButton = new Button { Text = "Dene", AutoSize = true };
+        // --- Görünüm: ikisi birden seçilebilir ---
+        _cornerCheck = new CheckBox { Text = Lang.T("Sağ altta bildirim olarak", "As a notification (bottom right)"), AutoSize = true, Checked = settings.ShowCorner };
+        _centerCheck = new CheckBox { Text = Lang.T("Ekranın ortasında pencere olarak", "As a window (screen center)"), AutoSize = true, Checked = settings.ShowCenter };
+        var previewButton = new Button { Text = Lang.T("Dene", "Try it"), AutoSize = true };
         previewButton.Click += (_, _) => ShowPreview();
 
         _snoozeBox = new NumericUpDown
@@ -78,17 +76,21 @@ internal sealed class SettingsForm : Form
 
         // --- Ses ---
         _soundBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Px(180) };
-        _soundBox.Items.AddRange(SoundNames);
+        _soundBox.Items.AddRange([
+            Lang.T("Windows bildirim sesi", "Windows notification sound"),
+            Lang.T("Özel ses dosyası", "Custom sound file"),
+            Lang.T("Sessiz", "Silent"),
+        ]);
         _soundPathBox = new TextBox
         {
             ReadOnly = true,
             Width = Px(300),
             Text = settings.CustomSoundPath ?? string.Empty,
-            PlaceholderText = "Ses dosyası seçilmedi",
+            PlaceholderText = Lang.T("Ses dosyası seçilmedi", "No sound file selected"),
         };
-        _browseButton = new Button { Text = "Seç...", AutoSize = true };
-        _browseButton.Click += (_, _) => BrowseSound();
-        var listenButton = new Button { Text = "Dinle", AutoSize = true };
+        var browseButton = new Button { Text = Lang.T("Seç...", "Browse..."), AutoSize = true };
+        browseButton.Click += (_, _) => BrowseSound();
+        var listenButton = new Button { Text = Lang.T("Dinle", "Play"), AutoSize = true };
         listenButton.Click += (_, _) => _sound.Play(SelectedSound, CurrentSoundPath);
 
         _soundBox.SelectedIndex = (int)settings.Sound;
@@ -97,21 +99,29 @@ internal sealed class SettingsForm : Form
         UpdateSoundControls();
 
         // --- Diğer ---
+        _languageBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Px(140) };
+        _languageBox.Items.AddRange(["Türkçe", "English"]);
+        _languageBox.SelectedIndex = (int)Lang.Current;
+
         _resetCheck = new CheckBox
         {
-            Text = "Uyku veya kilit ekranından dönünce \"her X dakikada bir\" sayaçlarını sıfırdan başlat",
+            Text = Lang.T(
+                "Uyku veya kilit ekranından dönünce \"her X dakikada bir\" sayaçlarını sıfırdan başlat",
+                "Restart the \"every X minutes\" timers after sleep or the lock screen"),
             AutoSize = true,
             Checked = settings.ResetAfterAway,
         };
         _startupCheck = new CheckBox
         {
-            Text = "Windows ile başlat (bilgisayar açılınca simge alanında hazır olsun)",
+            Text = Lang.T(
+                "Windows ile başlat (bilgisayar açılınca simge alanında hazır olsun)",
+                "Start with Windows (ready in the notification area after startup)"),
             AutoSize = true,
             Checked = StartupManager.IsEnabled(),
         };
 
-        var saveButton = new Button { Text = "Kaydet", AutoSize = true, MinimumSize = new Size(Px(90), 0) };
-        var cancelButton = new Button { Text = "İptal", AutoSize = true, MinimumSize = new Size(Px(90), 0) };
+        var saveButton = new Button { Text = Lang.T("Kaydet", "Save"), AutoSize = true, MinimumSize = new Size(Px(90), 0) };
+        var cancelButton = new Button { Text = Lang.T("İptal", "Cancel"), AutoSize = true, MinimumSize = new Size(Px(90), 0) };
         saveButton.Click += (_, _) => Save();
         cancelButton.Click += (_, _) => Close();
 
@@ -122,15 +132,19 @@ internal sealed class SettingsForm : Form
             Location = new Point(Padding.Left, Padding.Top),
             Margin = Padding.Empty,
         };
-        _root.Controls.Add(Header("Hatırlatmalar", first: true));
+        _root.Controls.Add(Header(Lang.T("Hatırlatmalar", "Reminders"), first: true));
         _root.Controls.Add(_list);
         _root.Controls.Add(addButton);
-        _root.Controls.Add(Header("Görünüm"));
-        _root.Controls.Add(Row(_cornerRadio, _centerRadio, previewButton));
-        _root.Controls.Add(Row(Caption("\"Ertele\" düğmesi hatırlatmayı"), _snoozeBox, Caption("dakika sonraya ertelesin")));
-        _root.Controls.Add(Header("Ses"));
-        _root.Controls.Add(Row(_soundBox, _soundPathBox, _browseButton, listenButton));
-        _root.Controls.Add(Header("Diğer"));
+        _root.Controls.Add(Header(Lang.T("Görünüm", "Appearance")));
+        _root.Controls.Add(Row(_cornerCheck, _centerCheck, previewButton));
+        _root.Controls.Add(Row(
+            Caption(Lang.T("\"Ertele\" düğmesi hatırlatmayı", "\"Snooze\" shows the reminder again after")),
+            _snoozeBox,
+            Caption(Lang.T("dakika sonraya ertelesin", "minutes"))));
+        _root.Controls.Add(Header(Lang.T("Ses", "Sound")));
+        _root.Controls.Add(Row(_soundBox, _soundPathBox, browseButton, listenButton));
+        _root.Controls.Add(Header(Lang.T("Diğer", "Other")));
+        _root.Controls.Add(Row(Caption("Dil / Language:"), _languageBox));
         _root.Controls.Add(_resetCheck);
         _root.Controls.Add(_startupCheck);
 
@@ -167,7 +181,7 @@ internal sealed class SettingsForm : Form
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
-        _preview?.Close();
+        ClosePreviews();
         base.OnFormClosed(e);
     }
 
@@ -212,7 +226,7 @@ internal sealed class SettingsForm : Form
     {
         using var dialog = new OpenFileDialog
         {
-            Title = "Hatırlatma sesi seçin",
+            Title = Lang.T("Hatırlatma sesi seçin", "Choose a reminder sound"),
             Filter = SoundService.FileFilter,
             CheckFileExists = true,
         };
@@ -236,39 +250,76 @@ internal sealed class SettingsForm : Form
         return true;
     }
 
-    private void UpdateSoundControls()
-    {
-        bool custom = SelectedSound == SoundMode.Custom;
-        _soundPathBox.Enabled = custom;
-    }
+    private void UpdateSoundControls() => _soundPathBox.Enabled = SelectedSound == SoundMode.Custom;
 
     private void ShowPreview()
     {
-        _preview?.Close();
+        ClosePreviews();
+        if (!_cornerCheck.Checked && !_centerCheck.Checked)
+        {
+            ShowNoDisplayWarning();
+            return;
+        }
 
         string message = _list.Controls.OfType<ReminderRow>()
             .Select(r => r.ToReminder())
             .FirstOrDefault(r => r.Enabled && r.Message.Length > 0)?.Message
-            ?? "Bu bir deneme hatırlatmasıdır";
+            ?? Lang.T("Bu bir deneme hatırlatmasıdır", "This is a test reminder");
 
-        var preview = new ReminderPopup(
-            message,
-            _centerRadio.Checked ? DisplayMode.Center : DisplayMode.Corner,
-            (int)_snoozeBox.Value,
-            _icon);
-        preview.FormClosed += (_, _) =>
+        foreach (var mode in SelectedModes())
         {
-            if (ReferenceEquals(_preview, preview))
+            var preview = new ReminderPopup(message, mode, (int)_snoozeBox.Value, _icon);
+            preview.FormClosed += (_, _) =>
             {
-                _preview = null;
-            }
+                _previews.Remove(preview);
+                if (preview.Result != PopupResult.None)
+                {
+                    // Gerçek hatırlatmadaki gibi: birinde düğmeye basılınca hepsi kapanır.
+                    ClosePreviews();
+                }
 
-            _sound.Stop();
-        };
-        _preview = preview;
-        preview.Show();
+                if (_previews.Count == 0)
+                {
+                    _sound.Stop();
+                }
+            };
+            _previews.Add(preview);
+            preview.Show();
+        }
+
         _sound.Play(SelectedSound, CurrentSoundPath);
     }
+
+    private IEnumerable<DisplayMode> SelectedModes()
+    {
+        if (_cornerCheck.Checked)
+        {
+            yield return DisplayMode.Corner;
+        }
+
+        if (_centerCheck.Checked)
+        {
+            yield return DisplayMode.Center;
+        }
+    }
+
+    private void ClosePreviews()
+    {
+        foreach (var preview in _previews.ToList())
+        {
+            preview.Close();
+        }
+    }
+
+    private void ShowNoDisplayWarning() =>
+        MessageBox.Show(
+            this,
+            Lang.T(
+                "Hatırlatmanın görünmesi için \"Görünüm\" bölümünden en az bir seçeneği işaretleyin.",
+                "Tick at least one option under \"Appearance\" so the reminder can be shown."),
+            Text,
+            MessageBoxButtons.OK,
+            MessageBoxIcon.Warning);
 
     private void Save()
     {
@@ -284,19 +335,32 @@ internal sealed class SettingsForm : Form
             }
         }
 
+        if (!_cornerCheck.Checked && !_centerCheck.Checked)
+        {
+            ShowNoDisplayWarning();
+            return;
+        }
+
         var settings = _original.Clone();
         settings.Reminders = rows.Select(r => r.ToReminder()).ToList();
-        settings.Display = _centerRadio.Checked ? DisplayMode.Center : DisplayMode.Corner;
+        settings.ShowCorner = _cornerCheck.Checked;
+        settings.ShowCenter = _centerCheck.Checked;
         settings.SnoozeMinutes = (int)_snoozeBox.Value;
         settings.Sound = SelectedSound;
         settings.CustomSoundPath = CurrentSoundPath;
         settings.ResetAfterAway = _resetCheck.Checked;
+        settings.Language = (AppLanguage)_languageBox.SelectedIndex;
         settings.Normalize();
 
         if (_startupCheck.Checked != StartupManager.IsEnabled()
             && !StartupManager.TrySetEnabled(_startupCheck.Checked, out string? startupError))
         {
-            MessageBox.Show(this, "Otomatik başlatma ayarı değiştirilemedi: " + startupError, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(
+                this,
+                Lang.T("Otomatik başlatma ayarı değiştirilemedi: ", "Could not change the startup setting: ") + startupError,
+                Text,
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
         }
 
         Saved?.Invoke(this, settings);

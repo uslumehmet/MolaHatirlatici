@@ -26,7 +26,8 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(ReminderKind.Interval, first.Kind);
         Assert.Equal(20, first.IntervalMinutes);
         Assert.Equal("20 saniye uzağa bakınız", first.Message);
-        Assert.Equal(DisplayMode.Corner, settings.Display);
+        Assert.True(settings.ShowCorner);
+        Assert.False(settings.ShowCenter);
         Assert.Equal(SoundMode.Windows, settings.Sound);
         Assert.True(settings.ResetAfterAway);
     }
@@ -51,7 +52,8 @@ public sealed class SettingsTests : IDisposable
     {
         var store = new SettingsStore(SettingsPath);
         var settings = AppSettings.CreateDefault();
-        settings.Display = DisplayMode.Center;
+        settings.ShowCenter = true;
+        settings.Language = AppLanguage.English;
         settings.Sound = SoundMode.Custom;
         settings.CustomSoundPath = @"C:\Sesler\zil.mp3";
         settings.SnoozeMinutes = 10;
@@ -62,7 +64,9 @@ public sealed class SettingsTests : IDisposable
         var loaded = store.Load();
 
         Assert.NotNull(loaded);
-        Assert.Equal(DisplayMode.Center, loaded.Display);
+        Assert.True(loaded.ShowCorner);
+        Assert.True(loaded.ShowCenter);
+        Assert.Equal(AppLanguage.English, loaded.Language);
         Assert.Equal(SoundMode.Custom, loaded.Sound);
         Assert.Equal(@"C:\Sesler\zil.mp3", loaded.CustomSoundPath);
         Assert.Equal(10, loaded.SnoozeMinutes);
@@ -81,6 +85,8 @@ public sealed class SettingsTests : IDisposable
         var settings = new AppSettings
         {
             SnoozeMinutes = 0,
+            ShowCorner = false,
+            ShowCenter = false,
             CustomSoundPath = "  ",
             Reminders =
             [
@@ -93,6 +99,7 @@ public sealed class SettingsTests : IDisposable
 
         Assert.Equal(AppSettings.MinSnoozeMinutes, settings.SnoozeMinutes);
         Assert.Null(settings.CustomSoundPath);
+        Assert.True(settings.ShowCorner);
         Assert.Equal(Reminder.MinIntervalMinutes, settings.Reminders[0].IntervalMinutes);
         Assert.Equal(AppSettings.DefaultMessage, settings.Reminders[0].Message);
         Assert.Equal(Reminder.MaxIntervalMinutes, settings.Reminders[1].IntervalMinutes);
@@ -109,5 +116,45 @@ public sealed class SettingsTests : IDisposable
         copy.Reminders[0].Message = "Değişti";
 
         Assert.Equal("20 saniye uzağa bakınız", settings.Reminders[0].Message);
+    }
+
+    [Fact]
+    public void Default_InEnglish_UsesEnglishMessages()
+    {
+        using var _ = Lang.Use(AppLanguage.English);
+
+        var settings = AppSettings.CreateDefault();
+
+        Assert.Equal(AppLanguage.English, settings.Language);
+        Assert.Equal("Look away for 20 seconds", settings.Reminders[0].Message);
+    }
+
+    [Fact]
+    public void TranslateDefaultMessages_KeepsCustomMessages()
+    {
+        var settings = AppSettings.CreateDefault();
+        settings.Reminders.Add(new Reminder { Message = "Kendi mesajım" });
+
+        settings.TranslateDefaultMessages(AppLanguage.English);
+
+        Assert.Equal("Look away for 20 seconds", settings.Reminders[0].Message);
+        Assert.Equal("Stand up, stretch and drink some water", settings.Reminders[1].Message);
+        Assert.Equal("Kendi mesajım", settings.Reminders[2].Message);
+
+        settings.TranslateDefaultMessages(AppLanguage.Turkish);
+        Assert.Equal("20 saniye uzağa bakınız", settings.Reminders[0].Message);
+    }
+
+    [Fact]
+    public void Load_OldFileWithoutNewFields_UsesDefaults()
+    {
+        Directory.CreateDirectory(_folder);
+        File.WriteAllText(SettingsPath, """{ "Display": "Center", "Reminders": [] }""");
+
+        var loaded = new SettingsStore(SettingsPath).Load();
+
+        Assert.NotNull(loaded);
+        Assert.True(loaded.ShowCorner);
+        Assert.Null(loaded.Language);
     }
 }

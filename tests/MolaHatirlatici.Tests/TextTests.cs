@@ -34,4 +34,18 @@ public class TextTests
         Assert.Equal("uzun bir…", ReminderText.Shorten("uzun bir mesaj", 10));
         Assert.Equal("iki satır", ReminderText.Shorten("iki\nsatır", 20));
     }
+
+    [Fact]
+    public void English_SchedulesAndRemaining()
+    {
+        using var _ = Lang.Use(AppLanguage.English);
+
+        Assert.Equal("Every 20 minutes", ReminderText.Schedule(new Reminder { Kind = ReminderKind.Interval, IntervalMinutes = 20 }));
+        Assert.Equal("Daily at 09:05", ReminderText.Schedule(new Reminder { Kind = ReminderKind.Daily, DailyTime = new TimeOnly(9, 5) }));
+        Assert.Equal(
+            "2026-12-01 10:30 (once)",
+            ReminderText.Schedule(new Reminder { Kind = ReminderKind.Once, OnceAt = new DateTime(2026, 12, 1, 10, 30, 0) }));
+        Assert.Equal("in 1 h 5 min", ReminderText.Remaining(TimeSpan.FromMinutes(65)));
+        Assert.Equal("less than a minute", ReminderText.Remaining(TimeSpan.FromSeconds(10)));
+    }
 }

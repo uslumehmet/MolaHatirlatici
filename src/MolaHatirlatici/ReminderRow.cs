@@ -9,7 +9,6 @@ namespace MolaHatirlatici;
 /// </summary>
 internal sealed class ReminderRow : FlowLayoutPanel
 {
-    private static readonly string[] KindNames = ["Aralıklı", "Her gün", "Bir kez"];
 
     private readonly Guid _id;
     private readonly CheckBox _enabledCheck;
@@ -47,7 +46,7 @@ internal sealed class ReminderRow : FlowLayoutPanel
             Width = Px(90),
             Margin = new Padding(0, Px(2), Px(8), 0),
         };
-        _kindBox.Items.AddRange(KindNames);
+        _kindBox.Items.AddRange([Lang.T("Aralıklı", "Repeating"), Lang.T("Her gün", "Daily"), Lang.T("Bir kez", "Once")]);
 
         _prefixLabel = CreateLabel();
         _suffixLabel = CreateLabel();
@@ -75,7 +74,7 @@ internal sealed class ReminderRow : FlowLayoutPanel
         _oncePicker = new DateTimePicker
         {
             Format = DateTimePickerFormat.Custom,
-            CustomFormat = "dd.MM.yyyy HH:mm",
+            CustomFormat = Lang.IsEnglish ? "yyyy-MM-dd HH:mm" : "dd.MM.yyyy HH:mm",
             Value = ClampToPicker(reminder.OnceAt),
             Width = Px(135),
             Margin = new Padding(0, Px(2), Px(2), 0),
@@ -96,12 +95,12 @@ internal sealed class ReminderRow : FlowLayoutPanel
             MaxLength = Reminder.MaxMessageLength,
             Width = Px(240),
             Margin = new Padding(0, Px(3), Px(8), 0),
-            PlaceholderText = "Gösterilecek mesaj",
+            PlaceholderText = Lang.T("Gösterilecek mesaj", "Message to show"),
         };
 
         var deleteButton = new Button
         {
-            Text = "Sil",
+            Text = Lang.T("Sil", "Delete"),
             AutoSize = true,
             Margin = new Padding(0, Px(1), 0, 0),
         };
@@ -141,13 +140,15 @@ internal sealed class ReminderRow : FlowLayoutPanel
         if (_messageBox.Text.Trim().Length == 0)
         {
             _messageBox.Focus();
-            return "Mesaj boş bırakılamaz.";
+            return Lang.T("Mesaj boş bırakılamaz.", "The message cannot be empty.");
         }
 
         if (_enabledCheck.Checked && SelectedKind == ReminderKind.Once && AppSettings.TrimSeconds(_oncePicker.Value) <= now)
         {
             _oncePicker.Focus();
-            return "\"Bir kez\" hatırlatmasının zamanı geçmiş. İleri bir tarih seçin ya da işaretini kaldırın.";
+            return Lang.T(
+                "\"Bir kez\" hatırlatmasının zamanı geçmiş. İleri bir tarih seçin ya da işaretini kaldırın.",
+                "The time of a \"Once\" reminder has already passed. Pick a later time or untick it.");
         }
 
         return null;
@@ -162,13 +163,13 @@ internal sealed class ReminderRow : FlowLayoutPanel
         switch (SelectedKind)
         {
             case ReminderKind.Interval:
-                _prefixLabel.Text = "Her";
-                _suffixLabel.Text = "dakikada bir";
+                _prefixLabel.Text = Lang.T("Her", "Every");
+                _suffixLabel.Text = Lang.T("dakikada bir", "minutes");
                 _schedulePanel.Controls.AddRange(new Control[] { _prefixLabel, _minutesBox, _suffixLabel });
                 break;
 
             case ReminderKind.Daily:
-                _prefixLabel.Text = "saat";
+                _prefixLabel.Text = Lang.T("saat", "at");
                 _schedulePanel.Controls.AddRange(new Control[] { _prefixLabel, _dailyPicker });
                 break;
 
@@ -179,8 +180,17 @@ internal sealed class ReminderRow : FlowLayoutPanel
                     _oncePicker.Value = DateTime.Today.AddDays(1).AddHours(10);
                 }
 
-                _suffixLabel.Text = "zamanında";
-                _schedulePanel.Controls.AddRange(new Control[] { _oncePicker, _suffixLabel });
+                if (Lang.IsEnglish)
+                {
+                    _prefixLabel.Text = "on";
+                    _schedulePanel.Controls.AddRange(new Control[] { _prefixLabel, _oncePicker });
+                }
+                else
+                {
+                    _suffixLabel.Text = "zamanında";
+                    _schedulePanel.Controls.AddRange(new Control[] { _oncePicker, _suffixLabel });
+                }
+
                 break;
         }
 

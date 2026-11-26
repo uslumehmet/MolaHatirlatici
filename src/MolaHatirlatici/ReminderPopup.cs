@@ -3,6 +3,15 @@ using MolaHatirlatici.Core;
 
 namespace MolaHatirlatici;
 
+/// <summary>Kartın nasıl kapandığı.</summary>
+internal enum PopupResult
+{
+    /// <summary>Kullanıcı bir şey yapmadı (sağ alttaki kart süresi dolunca kapandı ya da uygulama kapattı).</summary>
+    None,
+    Skipped,
+    Snoozed,
+}
+
 /// <summary>
 /// Hatırlatma kartı. Sağ altta bildirim gibi ya da ekranın ortasında pencere olarak açılır.
 /// Odağı çalmaz: o sırada yazı yazan kullanıcının tuşları pencereye kaçmaz.
@@ -27,6 +36,8 @@ internal sealed class ReminderPopup : Form
 
     public event EventHandler? SnoozeRequested;
 
+    public PopupResult Result { get; private set; }
+
     public ReminderPopup(string message, DisplayMode mode, int snoozeMinutes, Icon icon)
     {
         _mode = mode;
@@ -39,7 +50,7 @@ internal sealed class ReminderPopup : Form
         _border = dark ? Color.FromArgb(70, 70, 70) : Color.FromArgb(210, 210, 210);
 
         AutoScaleMode = AutoScaleMode.None;
-        Text = TrayApplicationContext.AppName;
+        Text = TrayApplicationContext.AppTitle;
         Icon = icon;
         BackColor = back;
         ForeColor = fore;
@@ -63,7 +74,7 @@ internal sealed class ReminderPopup : Form
         };
         var title = new Label
         {
-            Text = TrayApplicationContext.AppName,
+            Text = TrayApplicationContext.AppTitle,
             AutoSize = true,
             Font = _titleFont,
             ForeColor = muted,
@@ -79,11 +90,16 @@ internal sealed class ReminderPopup : Form
             Margin = Padding.Empty,
         };
 
-        var skipButton = CreateButton("Atla", back, fore, _border);
-        var snoozeButton = CreateButton($"{snoozeMinutes} dk ertele", back, fore, _border);
-        skipButton.Click += (_, _) => Close();
+        var skipButton = CreateButton(Lang.T("Atla", "Skip"), back, fore, _border);
+        var snoozeButton = CreateButton(Lang.T($"{snoozeMinutes} dk ertele", $"Snooze {snoozeMinutes} min"), back, fore, _border);
+        skipButton.Click += (_, _) =>
+        {
+            Result = PopupResult.Skipped;
+            Close();
+        };
         snoozeButton.Click += (_, _) =>
         {
+            Result = PopupResult.Snoozed;
             SnoozeRequested?.Invoke(this, EventArgs.Empty);
             Close();
         };
@@ -173,6 +189,17 @@ internal sealed class ReminderPopup : Form
         {
             Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
         }
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        // Ortadaki pencerenin X düğmesi "Atla" ile aynı anlama gelir.
+        if (e.CloseReason == CloseReason.UserClosing && Result == PopupResult.None && _mode == DisplayMode.Center)
+        {
+            Result = PopupResult.Skipped;
+        }
+
+        base.OnFormClosing(e);
     }
 
     protected override void OnPaint(PaintEventArgs e)

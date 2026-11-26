@@ -11,7 +11,9 @@ namespace MolaHatirlatici;
 /// </summary>
 internal sealed class SoundService : IDisposable
 {
-    public const string FileFilter = "Ses dosyaları (*.wav;*.mp3;*.wma)|*.wav;*.mp3;*.wma|Tüm dosyalar (*.*)|*.*";
+    public static string FileFilter => Lang.T(
+        "Ses dosyaları (*.wav;*.mp3;*.wma)|*.wav;*.mp3;*.wma|Tüm dosyalar (*.*)|*.*",
+        "Sound files (*.wav;*.mp3;*.wma)|*.wav;*.mp3;*.wma|All files (*.*)|*.*");
 
     private const string Alias = "molahatirlatici";
 

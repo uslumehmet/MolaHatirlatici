@@ -9,7 +9,6 @@ namespace MolaHatirlatici;
 /// </summary>
 internal sealed class TrayApplicationContext : ApplicationContext
 {
-    internal const string AppName = "Mola Hatırlatıcı";
     private const int MaxTooltipLength = 127;
 
     /// <summary>İki adım arasında bundan uzun süre geçtiyse bilgisayar uykudan dönmüştür.</summary>
@@ -32,15 +31,17 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly NotifyIcon _trayIcon;
     private readonly ContextMenuStrip _menu;
     private readonly Font _boldMenuFont;
-    private readonly ToolStripMenuItem _statusItem;
-    private readonly ToolStripMenuItem _pauseItem;
-    private readonly ToolStripMenuItem _startupItem;
+    private readonly ToolStripMenuItem _statusItem = new() { Enabled = false };
+    private readonly ToolStripMenuItem _pauseItem = new();
+    private readonly ToolStripMenuItem _startupItem = new();
     private readonly System.Windows.Forms.Timer _timer;
     private readonly EventWaitHandle _showEvent;
     private readonly RegisteredWaitHandle _showWait;
 
     private readonly Queue<Reminder> _queue = new();
-    private ReminderPopup? _popup;
+
+    /// <summary>Şu an ekranda olan hatırlatmanın kartları (sağ alt ve/veya orta).</summary>
+    private readonly List<ReminderPopup> _popups = [];
     private Guid? _popupReminderId;
     private SettingsForm? _settingsForm;
     private DateTime _lastTick;
@@ -48,13 +49,19 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private bool _away;
     private bool _exiting;
 
+    /// <summary>Uygulamanın o anki dildeki adı.</summary>
+    internal static string AppTitle => Lang.T("Mola Hatırlatıcı", "Break Reminder");
+
     public TrayApplicationContext(bool startHidden)
     {
         _ui = new WindowsFormsSynchronizationContext();
 
         var saved = _store.Load();
         bool isFirstRun = saved is null;
+        Lang.Current = saved?.Language ?? Lang.Detect();
         _settings = saved ?? AppSettings.CreateDefault();
+        _settings.Language = Lang.Current;
+        _settings.TranslateDefaultMessages(Lang.Current);
         if (isFirstRun)
         {
             _store.Save(_settings);
@@ -66,23 +73,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         _menu = new ContextMenuStrip();
         _boldMenuFont = new Font(_menu.Font, FontStyle.Bold);
-
-        _statusItem = new ToolStripMenuItem { Enabled = false };
-        _pauseItem = new ToolStripMenuItem("Hatırlatmaları duraklat", null, (_, _) => TogglePause());
-        _startupItem = new ToolStripMenuItem("Windows ile başlat", null, (_, _) => ToggleStartup());
-        var settingsItem = new ToolStripMenuItem("Ayarlar...", null, (_, _) => ShowSettings()) { Font = _boldMenuFont };
-        var exitItem = new ToolStripMenuItem("Çıkış", null, (_, _) => ExitThread());
-
-        _menu.Items.AddRange(new ToolStripItem[]
-        {
-            _statusItem,
-            new ToolStripSeparator(),
-            settingsItem,
-            _pauseItem,
-            new ToolStripSeparator(),
-            _startupItem,
-            exitItem,
-        });
+        _pauseItem.Click += (_, _) => TogglePause();
+        _startupItem.Click += (_, _) => ToggleStartup();
+        BuildMenu();
         _menu.Opening += (_, _) =>
         {
             _startupItem.Checked = StartupManager.IsEnabled();
@@ -92,7 +85,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _trayIcon = new NotifyIcon
         {
             Icon = _activeIcon,
-            Text = AppName,
+            Text = AppTitle,
             ContextMenuStrip = _menu,
             Visible = true,
         };
@@ -136,6 +129,56 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
+    /// <summary>Menüyü o anki dilde (yeniden) kurar.</summary>
+    private void BuildMenu()
+    {
+        _pauseItem.Text = Lang.T("Hatırlatmaları duraklat", "Pause reminders");
+        _startupItem.Text = Lang.T("Windows ile başlat", "Start with Windows");
+
+        var languageItem = new ToolStripMenuItem("Dil / Language");
+        foreach (var (language, name) in new[] { (AppLanguage.Turkish, "Türkçe"), (AppLanguage.English, "English") })
+        {
+            languageItem.DropDownItems.Add(new ToolStripMenuItem(name, null, (_, _) => ChangeLanguage(language))
+            {
+                Checked = Lang.Current == language,
+            });
+        }
+
+        var oldItems = _menu.Items.Cast<ToolStripItem>()
+            .Where(i => i != _statusItem && i != _pauseItem && i != _startupItem)
+            .ToList();
+        _menu.Items.Clear();
+        foreach (var item in oldItems)
+        {
+            item.Dispose();
+        }
+
+        _menu.Items.AddRange(new ToolStripItem[]
+        {
+            _statusItem,
+            new ToolStripSeparator(),
+            new ToolStripMenuItem(Lang.T("Ayarlar...", "Settings..."), null, (_, _) => ShowSettings()) { Font = _boldMenuFont },
+            _pauseItem,
+            new ToolStripSeparator(),
+            languageItem,
+            _startupItem,
+            new ToolStripMenuItem(Lang.T("Çıkış", "Exit"), null, (_, _) => ExitThread()),
+        });
+    }
+
+    private void ChangeLanguage(AppLanguage language)
+    {
+        if (Lang.Current == language)
+        {
+            return;
+        }
+
+        var settings = _settings.Clone();
+        settings.Language = language;
+        settings.TranslateDefaultMessages(language);
+        ApplySettings(settings, reopenSettings: true);
+    }
+
     private void OnTick()
     {
         var now = DateTime.Now;
@@ -160,7 +203,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 Enqueue(reminder);
             }
 
-            ShowNextPopup();
+            ShowNextReminder();
         }
 
         RefreshUi(now);
@@ -219,32 +262,61 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _queue.Enqueue(reminder);
     }
 
-    private void ShowNextPopup()
+    /// <summary>Sıradaki hatırlatmayı seçili biçimlerde (sağ alt, orta ya da ikisi) gösterir.</summary>
+    private void ShowNextReminder()
     {
-        if (_popup is not null || _exiting || !_queue.TryDequeue(out var reminder))
+        if (_popups.Count > 0 || _exiting || !_queue.TryDequeue(out var reminder))
         {
             return;
         }
 
-        var popup = new ReminderPopup(reminder.Message, _settings.Display, _settings.SnoozeMinutes, _activeIcon);
-        popup.SnoozeRequested += (_, _) => _engine.Snooze(reminder.Id, _settings.SnoozeDelay, DateTime.Now);
-        popup.FormClosed += (_, _) =>
+        var modes = new List<DisplayMode>();
+        if (_settings.ShowCorner)
         {
-            if (ReferenceEquals(_popup, popup))
-            {
-                _popup = null;
-                _popupReminderId = null;
-            }
+            modes.Add(DisplayMode.Corner);
+        }
 
-            _sound.Stop();
-            RefreshUi(DateTime.Now);
-            _ui.Post(_ => ShowNextPopup(), null);
-        };
+        if (_settings.ShowCenter)
+        {
+            modes.Add(DisplayMode.Center);
+        }
 
-        _popup = popup;
         _popupReminderId = reminder.Id;
-        popup.Show();
+        foreach (var mode in modes)
+        {
+            var popup = new ReminderPopup(reminder.Message, mode, _settings.SnoozeMinutes, _activeIcon);
+            popup.SnoozeRequested += (_, _) => _engine.Snooze(reminder.Id, _settings.SnoozeDelay, DateTime.Now);
+            popup.FormClosed += (_, _) => OnPopupClosed(popup);
+            _popups.Add(popup);
+            popup.Show();
+        }
+
         _sound.Play(_settings.Sound, _settings.CustomSoundPath);
+    }
+
+    private void OnPopupClosed(ReminderPopup popup)
+    {
+        _popups.Remove(popup);
+
+        // Kartlardan birinde "Atla" ya da "Ertele"ye basıldıysa diğeri de kapansın.
+        // Sağ alttaki kart yalnızca süresi dolduğu için kapandıysa ortadaki açık kalır.
+        if (popup.Result != PopupResult.None)
+        {
+            foreach (var other in _popups.ToList())
+            {
+                other.Close();
+            }
+        }
+
+        if (_popups.Count > 0)
+        {
+            return;
+        }
+
+        _popupReminderId = null;
+        _sound.Stop();
+        RefreshUi(DateTime.Now);
+        _ui.Post(_ => ShowNextReminder(), null);
     }
 
     private void DisableFinishedReminder(Guid id, DateTime now)
@@ -281,17 +353,18 @@ internal sealed class TrayApplicationContext : ApplicationContext
         string tooltipStatus;
         if (_paused)
         {
-            status = tooltipStatus = "Duraklatıldı";
+            status = tooltipStatus = Lang.T("Duraklatıldı", "Paused");
         }
         else if (upcoming is { } next)
         {
             string remaining = ReminderText.Remaining(next.Due - now);
-            status = $"Sonraki: {remaining} · {ReminderText.Shorten(next.Reminder.Message, 40)}";
-            tooltipStatus = $"Sonraki: {remaining}";
+            string label = Lang.T("Sonraki", "Next");
+            status = $"{label}: {remaining} · {ReminderText.Shorten(next.Reminder.Message, 40)}";
+            tooltipStatus = $"{label}: {remaining}";
         }
         else
         {
-            status = tooltipStatus = "Etkin hatırlatma yok";
+            status = tooltipStatus = Lang.T("Etkin hatırlatma yok", "No active reminders");
         }
 
         _statusItem.Text = status;
@@ -303,7 +376,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _trayIcon.Icon = icon;
         }
 
-        string tooltip = $"{AppName}\n{tooltipStatus}";
+        string tooltip = $"{AppTitle}\n{tooltipStatus}";
         if (tooltip.Length > MaxTooltipLength)
         {
             tooltip = tooltip[..MaxTooltipLength];
@@ -320,17 +393,16 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (_settingsForm is null || _settingsForm.IsDisposed)
         {
             var form = new SettingsForm(_settings, _sound, _activeIcon);
-            form.Saved += (_, settings) => ApplySettings(settings);
+            form.Saved += (_, settings) => ApplySettings(settings, reopenSettings: false);
             form.FormClosed += (_, _) =>
             {
                 if (ReferenceEquals(_settingsForm, form))
                 {
                     _settingsForm = null;
-                }
-
-                if (!_exiting)
-                {
-                    ShowHideHintOnce();
+                    if (!_exiting)
+                    {
+                        ShowHideHintOnce();
+                    }
                 }
             };
             _settingsForm = form;
@@ -345,12 +417,34 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _settingsForm.Activate();
     }
 
-    private void ApplySettings(AppSettings settings)
+    /// <param name="reopenSettings">Dil tepsi menüsünden değiştiyse açık ayarlar penceresi yeni dilde yeniden açılır.</param>
+    private void ApplySettings(AppSettings settings, bool reopenSettings)
     {
         var now = DateTime.Now;
+        bool languageChanged = settings.Language is { } language && language != Lang.Current;
+        if (languageChanged)
+        {
+            Lang.Current = settings.Language!.Value;
+            settings.TranslateDefaultMessages(Lang.Current);
+        }
+
         _settings = settings;
         _store.Save(_settings);
         _engine.Update(_settings.Reminders, now);
+
+        if (languageChanged)
+        {
+            BuildMenu();
+
+            // Açık ayarlar penceresi eski dilde kalmasın: kapatıp yeni dilde yeniden aç.
+            if (reopenSettings && _settingsForm is { IsDisposed: false } open)
+            {
+                _settingsForm = null;
+                open.Close();
+                ShowSettings();
+            }
+        }
+
         RefreshUi(now);
     }
 
@@ -374,8 +468,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         _trayIcon.ShowBalloonTip(
             5000,
-            AppName,
-            "Uygulama arka planda çalışmaya devam ediyor. Ayarlara görev çubuğundaki gizli simgeler (^) bölümündeki göz simgesine sağ tıklayarak ulaşabilirsiniz.",
+            AppTitle,
+            Lang.T(
+                "Uygulama arka planda çalışmaya devam ediyor. Ayarlara görev çubuğundaki gizli simgeler (^) bölümündeki göz simgesine sağ tıklayarak ulaşabilirsiniz.",
+                "The app keeps running in the background. Right-click the eye icon under hidden icons (^) on the taskbar to open the settings."),
             ToolTipIcon.Info);
     }
 
@@ -383,7 +479,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         if (!StartupManager.TrySetEnabled(!StartupManager.IsEnabled(), out string? error))
         {
-            _trayIcon.ShowBalloonTip(5000, AppName, "Otomatik başlatma ayarı değiştirilemedi: " + error, ToolTipIcon.Error);
+            _trayIcon.ShowBalloonTip(
+                5000,
+                AppTitle,
+                Lang.T("Otomatik başlatma ayarı değiştirilemedi: ", "Could not change the startup setting: ") + error,
+                ToolTipIcon.Error);
         }
     }
 
@@ -395,7 +495,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         _trayIcon.Visible = false;
         _queue.Clear();
-        _popup?.Close();
+        foreach (var popup in _popups.ToList())
+        {
+            popup.Close();
+        }
+
         _settingsForm?.Close();
         base.ExitThreadCore();
     }
@@ -412,8 +516,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
             _menu.Dispose();
+            _statusItem.Dispose();
+            _pauseItem.Dispose();
+            _startupItem.Dispose();
             _boldMenuFont.Dispose();
-            _popup?.Dispose();
             _settingsForm?.Dispose();
             _sound.Dispose();
             _activeIcon.Dispose();

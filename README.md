@@ -12,11 +12,12 @@ Bilgisayar başında uzun süre çalışırken belirli aralıklarla mola vermeyi
 
 - **Her X dakikada bir**, **her gün belirli bir saatte** ya da **yalnızca bir kez** hatırlatma
 - İstediğiniz kadar hatırlatma ekleyebilir, mesajlarını kendiniz yazabilirsiniz
-- Hatırlatma sağ altta bildirim olarak ya da ekranın ortasında pencere olarak gösterilebilir
+- Hatırlatma sağ altta bildirim olarak, ekranın ortasında pencere olarak ya da ikisi birden gösterilebilir
 - **Ertele** ve **Atla** düğmeleri
 - Windows bildirim sesi, kendi seçtiğiniz ses dosyası (.wav, .mp3) ya da sessiz
 - Uyku veya kilit ekranından dönünce sayaçlar sıfırdan başlar (kapatılabilir)
 - Simgeye sağ tıklayarak hatırlatmaları duraklatma
+- Türkçe ve İngilizce arayüz
 - Windows açılışında simge alanında kendiliğinden başlar
 
 Varsayılan olarak 20-20-20 kuralına göre ayarlıdır: her 20 dakikada bir, 20 saniye boyunca uzağa (yaklaşık 6 metre) bakmanızı hatırlatır.
@@ -43,6 +44,10 @@ dotnet test
 - `src/MolaHatirlatici`: simge alanı, bildirim ve ayarlar penceresi
 - `src/MolaHatirlatici.Core`: zamanlama mantığı ve ayarlar
 - `tests`: birim testleri
+
+## English
+
+A small Windows tray app that reminds you to take breaks and rest your eyes. Add reminders that repeat every X minutes, fire daily at a set time or only once, and write your own messages. Reminders can appear as a notification in the bottom-right corner, as a window in the center of the screen, or both, with **Snooze** and **Skip** buttons. You can use the Windows notification sound, your own .wav/.mp3 file or no sound. Switch the language from the tray menu (**Dil / Language**) or in the settings. [Download MolaHatirlatici.exe](https://github.com/uslumehmet/MolaHatirlatici/releases/latest/download/MolaHatirlatici.exe), no installation needed.
 
 ## Lisans
 

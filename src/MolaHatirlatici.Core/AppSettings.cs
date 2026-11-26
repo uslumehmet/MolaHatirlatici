@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace MolaHatirlatici.Core;
 
-/// <summary>Hatırlatmanın ekranda nasıl gösterileceği.</summary>
+/// <summary>Hatırlatma kartının biçimi.</summary>
 public enum DisplayMode
 {
     /// <summary>Sağ altta, bildirim gibi.</summary>
@@ -23,12 +23,27 @@ public enum SoundMode
 /// <summary>Uygulamanın tüm ayarları; %APPDATA%\MolaHatirlatici\settings.json dosyasında saklanır.</summary>
 public sealed class AppSettings
 {
-    public const string DefaultMessage = "Mola zamanı";
     public const int MinSnoozeMinutes = 1;
     public const int MaxSnoozeMinutes = 120;
 
+    /// <summary>Varsayılan mesajlar ve iki dildeki karşılıkları. Dil değişince kullanıcı bunlara dokunmadıysa çevrilir.</summary>
+    private static readonly (string Turkish, string English)[] DefaultTexts =
+    [
+        ("Mola zamanı", "Time for a break"),
+        ("20 saniye uzağa bakınız", "Look away for 20 seconds"),
+        ("Kalkın, biraz esneyin ve su için", "Stand up, stretch and drink some water"),
+    ];
+
+    public static string DefaultMessage => Lang.T(DefaultTexts[0].Turkish, DefaultTexts[0].English);
+
     public List<Reminder> Reminders { get; set; } = [];
-    public DisplayMode Display { get; set; } = DisplayMode.Corner;
+
+    /// <summary>Sağ altta bildirim olarak göster.</summary>
+    public bool ShowCorner { get; set; } = true;
+
+    /// <summary>Ekranın ortasında pencere olarak göster. İkisi birden seçilebilir.</summary>
+    public bool ShowCenter { get; set; }
+
     public SoundMode Sound { get; set; } = SoundMode.Windows;
     public string? CustomSoundPath { get; set; }
     public int SnoozeMinutes { get; set; } = 5;
@@ -36,29 +51,49 @@ public sealed class AppSettings
     /// <summary>Uyku ya da kilit ekranından dönünce "her X dakikada bir" sayaçları sıfırdan başlasın mı?</summary>
     public bool ResetAfterAway { get; set; } = true;
 
+    /// <summary>Arayüz dili; boşsa ilk açılışta Windows'un diline göre seçilir.</summary>
+    public AppLanguage? Language { get; set; }
+
     [JsonIgnore]
     public TimeSpan SnoozeDelay => TimeSpan.FromMinutes(SnoozeMinutes);
 
-    /// <summary>İlk açılışta gelen ayarlar: 20-20-20 kuralına göre göz molası.</summary>
+    /// <summary>İlk açılışta gelen ayarlar: 20-20-20 kuralına göre göz molası (o anki dilde).</summary>
     public static AppSettings CreateDefault() => new()
     {
+        Language = Lang.Current,
         Reminders =
         [
             new Reminder
             {
                 Kind = ReminderKind.Interval,
                 IntervalMinutes = 20,
-                Message = "20 saniye uzağa bakınız",
+                Message = Lang.T(DefaultTexts[1].Turkish, DefaultTexts[1].English),
             },
             new Reminder
             {
                 Enabled = false,
                 Kind = ReminderKind.Daily,
                 DailyTime = new TimeOnly(15, 0),
-                Message = "Kalkın, biraz esneyin ve su için",
+                Message = Lang.T(DefaultTexts[2].Turkish, DefaultTexts[2].English),
             },
         ],
     };
+
+    /// <summary>Kullanıcının değiştirmediği varsayılan mesajları yeni dile çevirir; kendi yazdıklarına dokunmaz.</summary>
+    public void TranslateDefaultMessages(AppLanguage to)
+    {
+        foreach (var reminder in Reminders)
+        {
+            foreach (var (turkish, english) in DefaultTexts)
+            {
+                if (reminder.Message == turkish || reminder.Message == english)
+                {
+                    reminder.Message = to == AppLanguage.English ? english : turkish;
+                    break;
+                }
+            }
+        }
+    }
 
     public AppSettings Clone()
     {
@@ -99,14 +134,20 @@ public sealed class AppSettings
             reminder.Message = message.Length > Reminder.MaxMessageLength ? message[..Reminder.MaxMessageLength] : message;
         }
 
-        if (!Enum.IsDefined(Display))
+        if (!ShowCorner && !ShowCenter)
         {
-            Display = DisplayMode.Corner;
+            // Hiçbiri seçili değilse hatırlatma görünmez olurdu.
+            ShowCorner = true;
         }
 
         if (!Enum.IsDefined(Sound))
         {
             Sound = SoundMode.Windows;
+        }
+
+        if (Language is { } language && !Enum.IsDefined(language))
+        {
+            Language = null;
         }
 
         SnoozeMinutes = Math.Clamp(SnoozeMinutes, MinSnoozeMinutes, MaxSnoozeMinutes);
