@@ -15,8 +15,8 @@ A small Windows app that reminds you to take breaks and rest your eyes while wor
 - Reminders **every X minutes**, **daily at a set time** or **only once**
 - Add as many reminders as you like and write your own messages
 - Show reminders as a notification in the bottom-right corner, as a window in the center of the screen, or both
-- **Snooze** and **Skip** buttons
-- Windows notification sound, your own sound file (.wav, .mp3) or silent
+- **Snooze**, **Skip** and **Don't show again** buttons
+- Windows notification sound, your own sound file (.wav, .mp3) or silent, with adjustable volume
 - Timers restart after sleep or the lock screen (can be turned off)
 - Pause reminders by right-clicking the icon
 - Turkish and English interface

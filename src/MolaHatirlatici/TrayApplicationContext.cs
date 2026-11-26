@@ -286,17 +286,22 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             var popup = new ReminderPopup(reminder.Message, mode, _settings.SnoozeMinutes, _activeIcon);
             popup.SnoozeRequested += (_, _) => _engine.Snooze(reminder.Id, _settings.SnoozeDelay, DateTime.Now);
-            popup.FormClosed += (_, _) => OnPopupClosed(popup);
+            popup.FormClosed += (_, _) => OnPopupClosed(popup, reminder.Id);
             _popups.Add(popup);
             popup.Show();
         }
 
-        _sound.Play(_settings.Sound, _settings.CustomSoundPath);
+        _sound.Play(_settings.Sound, _settings.CustomSoundPath, _settings.Volume);
     }
 
-    private void OnPopupClosed(ReminderPopup popup)
+    private void OnPopupClosed(ReminderPopup popup, Guid reminderId)
     {
         _popups.Remove(popup);
+
+        if (popup.Result == PopupResult.TurnedOff)
+        {
+            TurnOffReminder(reminderId);
+        }
 
         // Kartlardan birinde "Atla" ya da "Ertele"ye basıldıysa diğeri de kapansın.
         // Sağ alttaki kart yalnızca süresi dolduğu için kapandıysa ortadaki açık kalır.
@@ -317,6 +322,31 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _sound.Stop();
         RefreshUi(DateTime.Now);
         _ui.Post(_ => ShowNextReminder(), null);
+    }
+
+    /// <summary>"Bir daha gösterme": hatırlatma ayarlarda kapatılır, bekleyen ertelemesi de iptal olur.</summary>
+    private void TurnOffReminder(Guid id)
+    {
+        var reminder = _settings.Reminders.FirstOrDefault(r => r.Id == id);
+        if (reminder is null)
+        {
+            return;
+        }
+
+        var now = DateTime.Now;
+        reminder.Enabled = false;
+        _store.Save(_settings);
+        _engine.Update(_settings.Reminders, now);
+        _settingsForm?.SetReminderEnabled(id, false);
+        RefreshUi(now);
+
+        _trayIcon.ShowBalloonTip(
+            4000,
+            AppTitle,
+            Lang.T(
+                $"\"{ReminderText.Shorten(reminder.Message, 60)}\" kapatıldı. Ayarlar'dan yeniden açabilirsiniz.",
+                $"\"{ReminderText.Shorten(reminder.Message, 60)}\" was turned off. You can turn it back on in Settings."),
+            ToolTipIcon.Info);
     }
 
     private void DisableFinishedReminder(Guid id, DateTime now)

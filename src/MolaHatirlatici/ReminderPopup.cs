@@ -10,6 +10,9 @@ internal enum PopupResult
     None,
     Skipped,
     Snoozed,
+
+    /// <summary>"Bir daha gösterme": hatırlatma kapatılsın.</summary>
+    TurnedOff,
 }
 
 /// <summary>
@@ -103,6 +106,12 @@ internal sealed class ReminderPopup : Form
             SnoozeRequested?.Invoke(this, EventArgs.Empty);
             Close();
         };
+        var turnOffButton = CreateButton(Lang.T("Bir daha gösterme", "Don't show again"), back, fore, _border);
+        turnOffButton.Click += (_, _) =>
+        {
+            Result = PopupResult.TurnedOff;
+            Close();
+        };
 
         var buttons = new FlowLayoutPanel
         {
@@ -114,6 +123,7 @@ internal sealed class ReminderPopup : Form
         };
         buttons.Controls.Add(skipButton);
         buttons.Controls.Add(snoozeButton);
+        buttons.Controls.Add(turnOffButton);
 
         var text = new FlowLayoutPanel
         {

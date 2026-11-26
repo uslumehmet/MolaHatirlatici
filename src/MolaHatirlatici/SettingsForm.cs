@@ -16,6 +16,8 @@ internal sealed class SettingsForm : Form
     private readonly ComboBox _soundBox;
     private readonly TextBox _soundPathBox;
     private readonly ComboBox _languageBox;
+    private readonly TrackBar _volumeBar;
+    private readonly Label _volumeLabel;
     private readonly CheckBox _resetCheck;
     private readonly CheckBox _startupCheck;
     private readonly Font _headerFont;
@@ -91,7 +93,22 @@ internal sealed class SettingsForm : Form
         var browseButton = new Button { Text = Lang.T("Seç...", "Browse..."), AutoSize = true };
         browseButton.Click += (_, _) => BrowseSound();
         var listenButton = new Button { Text = Lang.T("Dinle", "Play"), AutoSize = true };
-        listenButton.Click += (_, _) => _sound.Play(SelectedSound, CurrentSoundPath);
+        _volumeBar = new TrackBar
+        {
+            Minimum = AppSettings.MinVolume,
+            Maximum = AppSettings.MaxVolume,
+            SmallChange = 5,
+            LargeChange = 10,
+            TickFrequency = 10,
+            Value = Math.Clamp(settings.Volume, AppSettings.MinVolume, AppSettings.MaxVolume),
+            Width = Px(220),
+            AutoSize = false,
+            Height = Px(32),
+        };
+        _volumeLabel = Caption(string.Empty);
+        _volumeBar.ValueChanged += (_, _) => _volumeLabel.Text = $"%{_volumeBar.Value}";
+        _volumeLabel.Text = $"%{_volumeBar.Value}";
+        listenButton.Click += (_, _) => _sound.Play(SelectedSound, CurrentSoundPath, _volumeBar.Value);
 
         _soundBox.SelectedIndex = (int)settings.Sound;
         _lastSoundIndex = _soundBox.SelectedIndex;
@@ -143,6 +160,7 @@ internal sealed class SettingsForm : Form
             Caption(Lang.T("dakika sonraya ertelesin", "minutes"))));
         _root.Controls.Add(Header(Lang.T("Ses", "Sound")));
         _root.Controls.Add(Row(_soundBox, _soundPathBox, browseButton, listenButton));
+        _root.Controls.Add(Row(Caption(Lang.T("Ses seviyesi:", "Volume:")), _volumeBar, _volumeLabel));
         _root.Controls.Add(Header(Lang.T("Diğer", "Other")));
         _root.Controls.Add(Row(Caption("Dil / Language:"), _languageBox));
         _root.Controls.Add(_resetCheck);
@@ -246,7 +264,7 @@ internal sealed class SettingsForm : Form
             _soundBox.SelectedIndex = (int)SoundMode.Custom;
         }
 
-        _sound.Play(SoundMode.Custom, dialog.FileName);
+        _sound.Play(SoundMode.Custom, dialog.FileName, _volumeBar.Value);
         return true;
     }
 
@@ -287,7 +305,7 @@ internal sealed class SettingsForm : Form
             preview.Show();
         }
 
-        _sound.Play(SelectedSound, CurrentSoundPath);
+        _sound.Play(SelectedSound, CurrentSoundPath, _volumeBar.Value);
     }
 
     private IEnumerable<DisplayMode> SelectedModes()
@@ -348,6 +366,7 @@ internal sealed class SettingsForm : Form
         settings.SnoozeMinutes = (int)_snoozeBox.Value;
         settings.Sound = SelectedSound;
         settings.CustomSoundPath = CurrentSoundPath;
+        settings.Volume = _volumeBar.Value;
         settings.ResetAfterAway = _resetCheck.Checked;
         settings.Language = (AppLanguage)_languageBox.SelectedIndex;
         settings.Normalize();

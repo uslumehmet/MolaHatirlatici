@@ -15,8 +15,8 @@ Bilgisayar başında uzun süre çalışırken belirli aralıklarla mola vermeyi
 - **Her X dakikada bir**, **her gün belirli bir saatte** ya da **yalnızca bir kez** hatırlatma
 - İstediğiniz kadar hatırlatma ekleyebilir, mesajlarını kendiniz yazabilirsiniz
 - Hatırlatma sağ altta bildirim olarak, ekranın ortasında pencere olarak ya da ikisi birden gösterilebilir
-- **Ertele** ve **Atla** düğmeleri
-- Windows bildirim sesi, kendi seçtiğiniz ses dosyası (.wav, .mp3) ya da sessiz
+- **Ertele**, **Atla** ve **Bir daha gösterme** düğmeleri
+- Windows bildirim sesi, kendi seçtiğiniz ses dosyası (.wav, .mp3) ya da sessiz; ses seviyesi ayarlanabilir
 - Uyku veya kilit ekranından dönünce sayaçlar sıfırdan başlar (kapatılabilir)
 - Simgeye sağ tıklayarak hatırlatmaları duraklatma
 - Türkçe ve İngilizce arayüz

@@ -25,6 +25,8 @@ public sealed class AppSettings
 {
     public const int MinSnoozeMinutes = 1;
     public const int MaxSnoozeMinutes = 120;
+    public const int MinVolume = 10;
+    public const int MaxVolume = 100;
 
     /// <summary>Varsayılan mesajlar ve iki dildeki karşılıkları. Dil değişince kullanıcı bunlara dokunmadıysa çevrilir.</summary>
     private static readonly (string Turkish, string English)[] DefaultTexts =
@@ -46,6 +48,9 @@ public sealed class AppSettings
 
     public SoundMode Sound { get; set; } = SoundMode.Windows;
     public string? CustomSoundPath { get; set; }
+
+    /// <summary>Ses seviyesi, yüzde (10–100).</summary>
+    public int Volume { get; set; } = MaxVolume;
     public int SnoozeMinutes { get; set; } = 5;
 
     /// <summary>Uyku ya da kilit ekranından dönünce "her X dakikada bir" sayaçları sıfırdan başlasın mı?</summary>
@@ -151,6 +156,7 @@ public sealed class AppSettings
         }
 
         SnoozeMinutes = Math.Clamp(SnoozeMinutes, MinSnoozeMinutes, MaxSnoozeMinutes);
+        Volume = Math.Clamp(Volume, MinVolume, MaxVolume);
         CustomSoundPath = string.IsNullOrWhiteSpace(CustomSoundPath) ? null : CustomSoundPath.Trim();
     }
 
