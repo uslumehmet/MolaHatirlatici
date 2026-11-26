@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationVisualStyles>true</ApplicationVisualStyles>
+    <AssemblyName>MolaHatirlatici</AssemblyName>
+    <RootNamespace>MolaHatirlatici</RootNamespace>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <Product>Mola Hatırlatıcı</Product>
+    <Description>Windows için sistem tepsisinde çalışan mola ve göz dinlendirme hatırlatıcısı.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MolaHatirlatici.Core\MolaHatirlatici.Core.csproj" />
+  </ItemGroup>
+
+</Project>

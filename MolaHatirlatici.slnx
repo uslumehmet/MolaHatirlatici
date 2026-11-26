@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MolaHatirlatici.Core/MolaHatirlatici.Core.csproj" />
+    <Project Path="src/MolaHatirlatici/MolaHatirlatici.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MolaHatirlatici.Tests/MolaHatirlatici.Tests.csproj" />
+  </Folder>
+</Solution>
