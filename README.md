@@ -1,5 +1,7 @@
 # Mola Hatırlatıcı
 
+**Türkçe** | [English](README.en.md)
+
 Bilgisayar başında uzun süre çalışırken belirli aralıklarla mola vermeyi ve gözleri dinlendirmeyi hatırlatan küçük bir Windows uygulaması. Görev çubuğunun sağındaki simge alanında çalışır.
 
 **[MolaHatirlatici.exe'yi indir](https://github.com/uslumehmet/MolaHatirlatici/releases/latest/download/MolaHatirlatici.exe)** · Windows 10 / 11 · Kurulum gerekmez
@@ -44,10 +46,6 @@ dotnet test
 - `src/MolaHatirlatici`: simge alanı, bildirim ve ayarlar penceresi
 - `src/MolaHatirlatici.Core`: zamanlama mantığı ve ayarlar
 - `tests`: birim testleri
-
-## English
-
-A small Windows tray app that reminds you to take breaks and rest your eyes. Add reminders that repeat every X minutes, fire daily at a set time or only once, and write your own messages. Reminders can appear as a notification in the bottom-right corner, as a window in the center of the screen, or both, with **Snooze** and **Skip** buttons. You can use the Windows notification sound, your own .wav/.mp3 file or no sound. Switch the language from the tray menu (**Dil / Language**) or in the settings. [Download MolaHatirlatici.exe](https://github.com/uslumehmet/MolaHatirlatici/releases/latest/download/MolaHatirlatici.exe), no installation needed.
 
 ## Lisans
 
